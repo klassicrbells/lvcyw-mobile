@@ -48,6 +48,12 @@ adb shell input keyevent 4; sleep 3   # Back on the first page must not crash
 echo "--- offline ---"
 adb shell svc wifi disable; adb shell svc data disable; sleep 3
 launch 15
+if ! alive && adb logcat -d | grep -q "depends on provider com.google.android.gms.*dying proc"; then
+  # The emulator's Google Play services restarts itself while updating, and Android closes every
+  # app using its fonts at that moment. Not caused by the app (doesn't happen on real phones): open it again.
+  echo "NOTE: Google Play services restarted on the emulator and Android closed the app; opening it again."
+  adb logcat -c; launch 15
+fi
 shot offline
 if ! alive; then echo "PROBLEM: the app closed when offline."; FAIL=1; fi
 if blank offline; then echo "PROBLEM: the offline screen is blank."; FAIL=1; fi
