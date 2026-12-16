@@ -1,8 +1,20 @@
-/* LVCYW app: reconnect screen. Tries the portal again with growing gaps and opens it as soon as it answers. */
+/* LVCYW app: reconnect screen.
+   The app shows this page when the member portal can't be loaded. It waits a little (longer after
+   each failed try), then opens the portal again. If that fails too, the app brings this page back,
+   so the number of tries is kept in sessionStorage. */
 (function () {
   var PORTAL = 'https://portal.lvcyw.org/';
+  var KEY = 'lvcyw-reconnect';
+  var waits = [2500, 4000, 6000, 9000, 12000];
   var title = document.getElementById('title'), text = document.getElementById('text'), hint = document.getElementById('hint');
-  var waits = [2000, 3000, 5000, 8000, 10000], n = 0, timer = null, busy = false;
+  var n = 0, timer = null;
+  // Count tries only within one outage: a try more than 2 minutes ago starts the count again.
+  try {
+    var saved = (sessionStorage.getItem(KEY) || '').split(':');
+    if (Date.now() - (parseInt(saved[1], 10) || 0) < 120000) n = parseInt(saved[0], 10) || 0;
+  } catch (e) {}
+  function remember(v) { try { sessionStorage.setItem(KEY, v + ':' + Date.now()); } catch (e) {} }
+
   function online() { return navigator.onLine !== false; }
   function show() {
     if (!online()) {
@@ -17,25 +29,20 @@
     }
     hint.textContent = n ? 'Attempt ' + (n + 1) : '';
   }
-  function attempt() {
+  function go() {
     clearTimeout(timer);
-    if (busy) return;
     show();
-    if (!online()) { timer = setTimeout(attempt, 3000); return; }
-    busy = true;
-    var ctl = window.AbortController ? new AbortController() : null;
-    var stop = setTimeout(function () { if (ctl) ctl.abort(); }, 9000);
-    fetch(PORTAL + '?lvcyw_ping=' + Date.now(), { method: 'HEAD', cache: 'no-store', mode: 'no-cors', signal: ctl ? ctl.signal : undefined })
-      .then(function () { location.replace(PORTAL); })
-      .catch(function () {
-        busy = false; n++; show();
-        timer = setTimeout(attempt, waits[Math.min(n, waits.length - 1)]);
-      })
-      .then(function () { clearTimeout(stop); });
+    if (!online()) { timer = setTimeout(go, 3000); return; }
+    remember(n + 1);
+    location.replace(PORTAL);
   }
-  document.getElementById('retry').addEventListener('click', function () { n = 0; busy = false; attempt(); });
-  window.addEventListener('online', function () { n = 0; attempt(); });
-  window.addEventListener('offline', show);
-  timer = setTimeout(attempt, 1500);
+  function schedule(ms) { clearTimeout(timer); timer = setTimeout(go, ms); }
+
+  document.getElementById('retry').addEventListener('click', function () {
+    n = 0; remember(0); go();
+  });
+  window.addEventListener('online', function () { schedule(800); });
+  window.addEventListener('offline', function () { show(); schedule(3000); });
   show();
+  schedule(waits[Math.min(n, waits.length - 1)]);
 })();
