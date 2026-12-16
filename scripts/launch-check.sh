@@ -28,7 +28,7 @@ launch() {
   adb shell am start -W -n "$PKG/.MainActivity" | grep -E "Status|LaunchState|TotalTime"
   sleep "${1:-25}"
 }
-logs() { adb logcat -d -b main,system,crash | grep -i -E "lvcyw|AndroidRuntime|FATAL|Capacitor|chromium|Firebase|PushNotification" | grep -v -i "Unable to obtain" | tail -80; }
+logs() { adb logcat -d -b main,system,crash | grep -i -E "lvcyw|AndroidRuntime|FATAL|Capacitor|Firebase|PushNotification" | grep -v -i "Unable to obtain" | tail -80; }
 
 if [ ! -f "$TEST_APK" ]; then echo "No test APK in this build, skipping the launch check."; exit 0; fi
 adb wait-for-device
@@ -52,8 +52,12 @@ shot offline
 if ! alive; then echo "PROBLEM: the app closed when offline."; FAIL=1; fi
 if blank offline; then echo "PROBLEM: the offline screen is blank."; FAIL=1; fi
 adb shell svc wifi enable; adb shell svc data enable
-sleep 25; shot reconnected
+sleep 40; shot reconnected
 if blank reconnected; then echo "PROBLEM: blank screen after coming back online."; FAIL=1; fi
+# The portal is a light page; the Connecting screen is dark green.
+if [ "$(python3 -c "from PIL import Image,ImageStat;im=Image.open('shot-reconnected.png').convert('L');print(int(ImageStat.Stat(im).mean[0]>110))")" != 1 ]; then
+  echo "PROBLEM: still on the Connecting screen 40 seconds after the internet came back."; FAIL=1
+fi
 logs
 
 if [ -n "$RELEASE_APK" ] && [ -f "$RELEASE_APK" ]; then

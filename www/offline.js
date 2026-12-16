@@ -32,12 +32,19 @@
   function go() {
     clearTimeout(timer);
     show();
-    if (!online()) { timer = setTimeout(go, 3000); return; }
+    // Don't wait for navigator.onLine: some Android phones keep it false after the network is
+    // back. Opening the portal is the real test; if it fails, the app shows this page again.
     remember(n + 1);
+    try { console.log('LVCYW reconnect: opening the portal, try ' + (n + 1)); } catch (e) {}
     location.replace(PORTAL);
   }
   function schedule(ms) { clearTimeout(timer); timer = setTimeout(go, ms); }
 
+  // Native network events (Capacitor Network plugin) are more reliable than the browser's.
+  try {
+    var Net = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Network;
+    if (Net) Net.addListener('networkStatusChange', function (st) { if (st && st.connected) schedule(800); });
+  } catch (e) {}
   document.getElementById('retry').addEventListener('click', function () {
     n = 0; remember(0); go();
   });
