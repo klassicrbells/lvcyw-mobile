@@ -1,0 +1,241 @@
+# Builds the LVCYW app for Google Play and the App Store.
+# Run it from GitHub: Actions › Build LVCYW app › Run workflow.
+# Without store keys it still builds a test APK you can install on Android phones
+# and checks that the iPhone app compiles. Keys are added under Settings › Secrets (see README).
+name: Build LVCYW app
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: 'Send the Android build to Google Play (internal testing)'
+        type: boolean
+        default: false
+      testflight:
+        description: 'Send the iPhone build to TestFlight'
+        type: boolean
+        default: false
+  push:
+    tags: ['v*']
+
+env:
+  NODE_VERSION: '20'
+  VERSION_CODE: ${{ github.run_number }}
+
+jobs:
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    env:
+      HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - name: Install
+        # Downloads from GitHub sometimes fail for a moment: try up to three times.
+        run: for i in 1 2 3; do npm install --no-audit --no-fund && break; echo "retrying in 20 s"; sleep 20; done
+      - name: Create Android project
+        run: npx cap add android
+      - name: Firebase file for notifications
+        env: { GOOGLE_SERVICES_JSON: '${{ secrets.GOOGLE_SERVICES_JSON }}' }
+        run: if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json; fi
+      - name: Icons and splash screen
+        run: npx capacitor-assets generate --android --iconBackgroundColor '#123f2c' --iconBackgroundColorDark '#123f2c' --splashBackgroundColor '#123f2c' --splashBackgroundColorDark '#123f2c'
+      - name: Prepare
+        run: node scripts/prepare-native.mjs android && npx cap sync android
+      - name: Build
+        working-directory: android
+        env: { ANDROID_KEYSTORE_BASE64: '${{ secrets.ANDROID_KEYSTORE_BASE64 }}' }
+        run: |
+          chmod +x gradlew
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then ./gradlew --no-daemon bundleRelease assembleRelease assembleDebug; else ./gradlew --no-daemon assembleDebug; fi
+      - name: Check native code works with 16 KB memory pages (Google Play requirement)
+        run: |
+          # Every native library for 64-bit phones must be built for 16 KB pages (ELF LOAD alignment 0x4000 or more),
+          # otherwise Play Console refuses the release with "Your app does not support 16 KB memory page sizes".
+          F=android/app/build/outputs/bundle/release/app-release.aab
+          [ -f "$F" ] || F=android/app/build/outputs/apk/debug/app-debug.apk
+          rm -rf so-check && mkdir so-check && unzip -q -o "$F" '*.so' -d so-check || true
+          bad=0; n=0
+          while IFS= read -r so; do
+            n=$((n+1))
+            align=$(readelf -lW "$so" | awk '$1=="LOAD"{print $NF}' | sort -u | head -1)
+            if [ -z "$align" ] || [ $((align)) -lt 16384 ]; then echo "NOT 16 KB READY: ${so#so-check/} (alignment $align)"; bad=1; else echo "ok  ${so#so-check/} ($align)"; fi
+          done < <(find so-check -path '*arm64-v8a*' -name '*.so' -o -path '*x86_64*' -name '*.so')
+          echo "Checked $n native libraries in $F"
+          rm -rf so-check
+          if [ $bad = 1 ]; then echo "::error::Some native libraries are not 16 KB ready (listed above). Play will refuse this build."; exit 1; fi
+      - name: Sign for Google Play
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p out
+          # The debug build is what the launch check opens (its web view can be inspected).
+          cp android/app/build/outputs/apk/debug/app-debug.apk out/LVCYW-test.apk
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "No signing key yet: built a test APK only (installable on phones, not for Play)."
+            exit 0
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > lvcyw.keystore
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore lvcyw.keystore -storepass "$ANDROID_KEYSTORE_PASSWORD" -keypass "${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}" \
+            -signedjar out/LVCYW.aab android/app/build/outputs/bundle/release/app-release.aab "$ANDROID_KEY_ALIAS"
+          "$BT/zipalign" -f -p 4 android/app/build/outputs/apk/release/app-release-unsigned.apk out/aligned.apk
+          "$BT/apksigner" sign --ks lvcyw.keystore --ks-pass env:ANDROID_KEYSTORE_PASSWORD --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --key-pass "pass:${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}" --out out/LVCYW.apk out/aligned.apk
+          rm -f out/aligned.apk lvcyw.keystore
+      - uses: actions/upload-artifact@v4
+        with: { name: lvcyw-android, path: out/ }
+      - name: Send to Google Play (internal testing)
+        if: ${{ inputs.upload && env.HAS_PLAY == 'true' }}
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: org.lvcyw.app
+          releaseFiles: out/LVCYW.aab
+          track: internal
+          status: completed
+
+  android-check:
+    name: Android ${{ matrix.api }} launch check
+    needs: android
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 36]
+    # An emulator that hangs should not hold the build for hours.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: lvcyw-android, path: out }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Allow the emulator to use hardware speed-up
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Open the app on an Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash scripts/launch-check.sh out/LVCYW-test.apk out/LVCYW.apk
+      - name: Keep the emulator screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: launch-shots-${{ matrix.api }}
+          path: shot-*.png
+          if-no-files-found: ignore
+
+  ios:
+    name: iPhone
+    runs-on: macos-26
+    env:
+      # Automatic signing: Xcode makes the certificate and profile itself with the App Store Connect key.
+      AUTO_SIGN: ${{ secrets.APPLE_TEAM_ID != '' && secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.ASC_KEY_P8 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with: { xcode-version: latest-stable }
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}' }
+      - name: Install
+        # Downloads from GitHub sometimes fail for a moment: try up to three times.
+        run: for i in 1 2 3; do npm install --no-audit --no-fund && break; echo "retrying in 20 s"; sleep 20; done
+      - name: Create iPhone project
+        # CocoaPods fails here until Prepare raises the iOS version; Prepare's cap sync installs the pods again.
+        run: npx cap add ios || test -f ios/App/Podfile
+      - name: Icons and splash screen
+        run: npx capacitor-assets generate --ios --iconBackgroundColor '#123f2c' --iconBackgroundColorDark '#123f2c' --splashBackgroundColor '#123f2c' --splashBackgroundColorDark '#123f2c'
+      - name: Firebase for iPhone notifications
+        env:
+          GOOGLE_SERVICES_PLIST: ${{ secrets.GOOGLE_SERVICES_PLIST }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_PLIST" ]; then printf '%s' "$GOOGLE_SERVICES_PLIST" > ios/App/App/GoogleService-Info.plist; echo "added GoogleService-Info.plist"; else echo "no GOOGLE_SERVICES_PLIST: notifications stay off on iPhone"; fi
+      - name: App Store signing (made with the App Store Connect key, removed after the build)
+        id: sign
+        if: env.AUTO_SIGN == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q pyjwt cryptography
+          "$RUNNER_TEMP/venv/bin/python" scripts/ios-signing.py create
+      - name: Prepare
+        env:
+          IOS_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          IOS_PROFILE_NAME: ${{ steps.sign.outputs.profile }}
+        run: |
+          node scripts/prepare-native.mjs ios
+          # Library downloads sometimes fail for a moment: try up to three times.
+          for i in 1 2 3; do npx cap sync ios 2>&1 | tee sync.log; grep -q "failed!" sync.log || break; echo "retrying in 20 s"; sleep 20; done
+          ! grep -q "failed!" sync.log
+          gem list -i xcodeproj >/dev/null || sudo gem install xcodeproj --no-document
+          ruby scripts/ios-add-files.rb ios/App/App.xcodeproj
+      - name: Check the app compiles (no signing keys yet)
+        if: env.AUTO_SIGN != 'true'
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build | tail -n 40
+      - name: Build, sign and (optionally) send to TestFlight
+        if: env.AUTO_SIGN == 'true'
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          PROFILE: ${{ steps.sign.outputs.profile }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          SEND: ${{ inputs.testflight && 'upload' || 'export' }}
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/LVCYW.xcarchive" archive | tail -n 60
+          KEY="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s' "$ASC_KEY_P8" > "$KEY"
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>${SEND}</string>
+            <key>teamID</key><string>${TEAM}</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key><dict><key>org.lvcyw.app</key><string>${PROFILE}</string></dict>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          mkdir -p out
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/LVCYW.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath out \
+            -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -n 40
+          rm -f "$KEY"
+          if [ "$SEND" = upload ]; then echo "SENT TO APP STORE CONNECT: it appears in TestFlight after Apple finishes processing (10-30 minutes)."; fi
+          APP="$RUNNER_TEMP/LVCYW.xcarchive/Products/Applications/App.app"
+          codesign -d --entitlements - --xml "$APP" 2>/dev/null | plutil -p - 2>/dev/null | grep -E "aps-environment|application-identifier" || true
+          codesign -dvv "$APP" 2>&1 | grep -E "Authority=Apple Distribution|TeamIdentifier" || true
+      - name: Remove the build's signing certificate
+        if: always() && env.AUTO_SIGN == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: test -x "$RUNNER_TEMP/venv/bin/python" && "$RUNNER_TEMP/venv/bin/python" scripts/ios-signing.py cleanup || true
+      - uses: actions/upload-artifact@v4
+        if: env.AUTO_SIGN == 'true' && !inputs.testflight
+        with: { name: lvcyw-ios, path: out/*.ipa, if-no-files-found: ignore }

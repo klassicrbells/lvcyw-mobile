@@ -1,0 +1,29 @@
+{
+  "name": "lvcyw-mobile",
+  "version": "2.0.0",
+  "private": true,
+  "description": "LVCYW Cooperative app for members and staff (Android and iPhone).",
+  "scripts": {
+    "native:add": "npx cap add android && npx cap add ios",
+    "native:prepare": "node scripts/prepare-native.mjs",
+    "assets": "npx capacitor-assets generate --iconBackgroundColor '#123f2c' --iconBackgroundColorDark '#123f2c' --splashBackgroundColor '#123f2c' --splashBackgroundColorDark '#123f2c'",
+    "sync": "npx cap sync",
+    "check": "node scripts/check-project.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/app": "^7.0.0",
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/filesystem": "^7.0.0",
+    "@capacitor/ios": "^7.0.0",
+    "@capacitor/network": "^7.0.0",
+    "@capacitor/push-notifications": "^7.0.0",
+    "@capacitor/share": "^7.0.0",
+    "@capacitor/splash-screen": "^7.0.0",
+    "@capacitor/status-bar": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "^7.0.0"
+  }
+}

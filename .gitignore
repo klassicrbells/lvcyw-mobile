@@ -1,0 +1,13 @@
+node_modules/
+/android/
+/ios/
+google-services.json
+GoogleService-Info.plist
+*.keystore
+*.jks
+*.p12
+*.p8
+*.pem
+*.mobileprovision
+out/
+.DS_Store

@@ -1,0 +1,16 @@
+:root{--g:#123f2c;--g2:#185c3e;--gold:#e7a23a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:linear-gradient(180deg,var(--g2),var(--g));color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none}
+.screen{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:calc(env(safe-area-inset-top) + 24px) 28px calc(env(safe-area-inset-bottom) + 24px)}
+.logo{width:148px;height:148px;border-radius:50%;box-shadow:0 10px 30px rgba(0,0,0,.25);animation:breathe 2.4s ease-in-out infinite}
+h1{font-size:22px;margin:26px 0 8px;font-weight:700}
+p{margin:0;max-width:320px;line-height:1.45;opacity:.88;font-size:15px}
+.dots{display:flex;gap:8px;margin:26px 0}
+.dots i{width:9px;height:9px;border-radius:50%;background:var(--gold);animation:dot 1.2s infinite ease-in-out}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+button{margin-top:4px;border:0;border-radius:99px;padding:12px 26px;font-size:15px;font-weight:700;background:#fff;color:var(--g)}
+button:active{transform:scale(.97)}
+small{margin-top:14px;opacity:.6;font-size:12px;min-height:1em}
+@keyframes dot{0%,80%,100%{transform:scale(.6);opacity:.5}40%{transform:scale(1);opacity:1}}
+@keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+@media (prefers-reduced-motion:reduce){.logo,.dots i{animation:none}}

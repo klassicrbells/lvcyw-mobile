@@ -1,0 +1,51 @@
+{
+  "appId": "org.lvcyw.app",
+  "appName": "LVCYW",
+  "webDir": "www",
+  "backgroundColor": "#123f2c",
+  "appendUserAgent": "LVCYWApp/2.0",
+  "server": {
+    "url": "https://portal.lvcyw.org/",
+    "errorPath": "offline.html",
+    "allowNavigation": [
+      "portal.lvcyw.org",
+      "lvcyw.org",
+      "*.lvcyw.org"
+    ],
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#123f2c",
+    "adjustMarginsForEdgeToEdge": "force"
+  },
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#123f2c",
+    "scheme": "LVCYW",
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 2500,
+      "launchAutoHide": true,
+      "backgroundColor": "#123f2c",
+      "showSpinner": true,
+      "androidSpinnerStyle": "small",
+      "spinnerColor": "#e7a23a",
+      "androidScaleType": "CENTER_CROP"
+    },
+    "PushNotifications": {
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "alert"
+      ]
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#123f2c",
+      "overlaysWebView": false
+    }
+  }
+}

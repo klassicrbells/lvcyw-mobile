@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#123f2c">
+<title>LVCYW</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<!-- Shown by the app when the member portal can't be reached. It keeps trying and opens the portal by itself. -->
+<main class="screen">
+  <img class="logo" src="img/logo.png" alt="LVCYW">
+  <h1 id="title">Connecting to LVCYW</h1>
+  <p id="text">Please wait, we're reconnecting you to the member portal.</p>
+  <div class="dots"><i></i><i></i><i></i></div>
+  <button id="retry" type="button">Try again now</button>
+  <small id="hint"></small>
+</main>
+<script src="offline.js"></script>
+</body>
+</html>
