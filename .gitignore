@@ -1,7 +1,7 @@
 node_modules/
 /android/
 /ios/
-google-services.json
+/android/app/google-services.json
 GoogleService-Info.plist
 *.keystore
 *.jks

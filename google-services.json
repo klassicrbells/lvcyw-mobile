@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1089354681416",
+    "project_id": "lvcyw-d48f0",
+    "storage_bucket": "lvcyw-d48f0.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1089354681416:android:e555fe80a56cc446f15c7d",
+        "android_client_info": {
+          "package_name": "org.lvcyw.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCKqVuKreifj9GvAq0IpzVu3xlaJ4PAS8w"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
