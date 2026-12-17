@@ -78,7 +78,18 @@ def create():
     bundles = call("GET", f"/v1/bundleIds?filter[identifier]={BUNDLE}")["data"]
     bundle = next((b for b in bundles if b["attributes"]["identifier"] == BUNDLE), None)
     if not bundle:
-        sys.exit(f"The App ID {BUNDLE} is not registered (developer.apple.com › Identifiers).")
+        # Register the App ID through the API (the key needs Admin access), so nobody has to use
+        # developer.apple.com: same result as Identifiers > + > App IDs.
+        bundle = call("POST", "/v1/bundleIds", {"data": {"type": "bundleIds", "attributes": {
+            "identifier": BUNDLE, "name": "LVCYW Cooperative", "platform": "IOS"}}})["data"]
+        print(f"App ID {BUNDLE} registered")
+    # Push notifications must be switched on for the App ID before the profile is made.
+    caps = call("GET", f"/v1/bundleIds/{bundle['id']}/bundleIdCapabilities")["data"]
+    if not any(c["attributes"].get("capabilityType") == "PUSH_NOTIFICATIONS" for c in caps):
+        call("POST", "/v1/bundleIdCapabilities", {"data": {"type": "bundleIdCapabilities",
+            "attributes": {"capabilityType": "PUSH_NOTIFICATIONS"},
+            "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bundle["id"]}}}}})
+        print("Push Notifications switched on for the App ID")
     name = f"LVCYW App Store {os.environ.get('GITHUB_RUN_NUMBER', int(time.time()))}"
     prof = call("POST", "/v1/profiles", {"data": {"type": "profiles", "attributes": {
         "name": name, "profileType": "IOS_APP_STORE"},
