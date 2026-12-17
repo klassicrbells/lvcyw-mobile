@@ -163,7 +163,7 @@ jobs:
         env:
           GOOGLE_SERVICES_PLIST: ${{ secrets.GOOGLE_SERVICES_PLIST }}
         run: |
-          if [ -n "$GOOGLE_SERVICES_PLIST" ]; then printf '%s' "$GOOGLE_SERVICES_PLIST" > ios/App/App/GoogleService-Info.plist; echo "added GoogleService-Info.plist"; else echo "no GOOGLE_SERVICES_PLIST: notifications stay off on iPhone"; fi
+          if [ -n "$GOOGLE_SERVICES_PLIST" ]; then printf '%s' "$GOOGLE_SERVICES_PLIST" > ios/App/App/GoogleService-Info.plist; echo "added GoogleService-Info.plist"; elif [ -f firebase/GoogleService-Info.plist ]; then cp firebase/GoogleService-Info.plist ios/App/App/GoogleService-Info.plist; echo "added GoogleService-Info.plist (from the repository)"; else echo "no GOOGLE_SERVICES_PLIST: notifications stay off on iPhone"; fi
       - name: App Store signing (made with the App Store Connect key, removed after the build)
         id: sign
         if: env.AUTO_SIGN == 'true'
