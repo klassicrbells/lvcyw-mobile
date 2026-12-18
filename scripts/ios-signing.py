@@ -40,17 +40,31 @@ def token():
         headers={"kid": os.environ["ASC_KEY_ID"].strip(), "typ": "JWT"})
 
 
-def call(method, path, body=None):
+def call(method, path, body=None, ok_conflict=False):
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(API + path, data=data, method=method,
-                                 headers={"Authorization": "Bearer " + token(), "Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=60) as r:
-            raw = r.read()
-            return json.loads(raw) if raw else {}
-    except urllib.error.HTTPError as e:
-        detail = e.read().decode(errors="replace")
-        sys.exit(f"App Store Connect said {e.code} for {method} {path}: {detail}")
+    for attempt in range(1, 5):
+        req = urllib.request.Request(API + path, data=data, method=method,
+                                     headers={"Authorization": "Bearer " + token(), "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                raw = r.read()
+                return json.loads(raw) if raw else {}
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode(errors="replace")
+            if e.code == 409 and ok_conflict:
+                return {}
+            if e.code >= 500 and attempt < 4:
+                print(f"App Store Connect {e.code} for {method} {path}, trying again")
+                time.sleep(10 * attempt)
+                continue
+            sys.exit(f"App Store Connect said {e.code} for {method} {path}: {detail}")
+        except (TimeoutError, urllib.error.URLError) as e:
+            # Apple's API is sometimes slow; a write may still have gone through, so callers of
+            # writes re-check (ok_conflict) instead of failing on a duplicate.
+            if attempt == 4:
+                sys.exit(f"App Store Connect did not answer {method} {path}: {e}")
+            print(f"App Store Connect slow for {method} {path} ({e}), trying again")
+            time.sleep(10 * attempt)
 
 
 def sh(*args):
@@ -88,7 +102,8 @@ def create():
     if not any(c["attributes"].get("capabilityType") == "PUSH_NOTIFICATIONS" for c in caps):
         call("POST", "/v1/bundleIdCapabilities", {"data": {"type": "bundleIdCapabilities",
             "attributes": {"capabilityType": "PUSH_NOTIFICATIONS"},
-            "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bundle["id"]}}}}})
+            "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bundle["id"]}}}}},
+            ok_conflict=True)
         print("Push Notifications switched on for the App ID")
     name = f"LVCYW App Store {os.environ.get('GITHUB_RUN_NUMBER', int(time.time()))}"
     prof = call("POST", "/v1/profiles", {"data": {"type": "profiles", "attributes": {
