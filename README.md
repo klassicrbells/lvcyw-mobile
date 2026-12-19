@@ -82,3 +82,18 @@ Run **Check secrets** to see which are set (it never shows the values).
 2. App Store Connect › Apps › + › New App › iOS, name "LVCYW Cooperative", bundle ID `org.lvcyw.app`.
 3. Add the Apple secrets, run the build with "Send to TestFlight". The build appears in TestFlight in 10-30 minutes.
 4. Fill in the listing, App Privacy, and a reviewer account (see `store/listing.md`), then submit.
+
+## Phone features (2.1.0)
+
+The portal (LVCYW Cooperative Suite 4.37.0 or later, module `app-device.php`) uses these native plugins inside the app:
+
+| Feature | Plugin |
+| --- | --- |
+| App settings screen (Menu › App settings) | – |
+| App lock with Face ID / Touch ID / fingerprint | `@capgo/capacitor-native-biometric` |
+| Monthly dues reminders scheduled on the phone | `@capacitor/local-notifications` |
+| Membership card kept on the phone, shown on the offline screen | `@capacitor/preferences` |
+| Privacy and contact pages in the in-app browser | `@capacitor/browser` |
+| Light taps on the tab bar | `@capacitor/haptics` |
+
+Older app builds without these plugins just don't show the features. Signing out removes the saved card, lock and reminders from the phone.

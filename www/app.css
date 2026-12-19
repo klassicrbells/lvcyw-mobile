@@ -11,6 +11,16 @@ p{margin:0;max-width:320px;line-height:1.45;opacity:.88;font-size:15px}
 button{margin-top:4px;border:0;border-radius:99px;padding:12px 26px;font-size:15px;font-weight:700;background:#fff;color:var(--g)}
 button:active{transform:scale(.97)}
 small{margin-top:14px;opacity:.6;font-size:12px;min-height:1em}
+html{background:var(--g)}html,body{height:auto;min-height:100%}
+.has-card .logo{width:84px;height:84px}.has-card h1{margin-top:16px}.has-card .dots{margin:16px 0}
+.card{width:100%;max-width:360px;margin:22px 0 0;padding:16px;border-radius:18px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);text-align:left;-webkit-user-select:text;user-select:text}
+.card[hidden],#showcard[hidden]{display:none}
+.card h2{margin:0;font-size:12px;letter-spacing:.06em;text-transform:uppercase;opacity:.7;font-weight:700}
+.card b{display:block;font-size:19px;margin:2px 0 12px}
+.card dl{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0}.card dt{opacity:.7;font-size:12px}.card dd{margin:0;font-weight:700;font-size:14px}
+.card em{display:inline-block;margin-top:12px;font-style:normal;font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--gold);color:var(--g)}
+.card small{display:block;margin-top:10px}
+#showcard{margin-top:18px;background:transparent;color:#fff;border:1.5px solid rgba(255,255,255,.5)}
 @keyframes dot{0%,80%,100%{transform:scale(.6);opacity:.5}40%{transform:scale(1);opacity:1}}
 @keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
 @media (prefers-reduced-motion:reduce){.logo,.dots i{animation:none}}

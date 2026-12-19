@@ -91,7 +91,9 @@ if (which === 'android' || which === 'both') {
   edit(colors, (s) => s.includes('lvcyw_green') ? s : s.replace('</resources>', '    <color name="lvcyw_green">#123F2C</color>\n</resources>'));
 
   edit('android/app/src/main/AndroidManifest.xml', (s) => {
-    const perms = ['android.permission.POST_NOTIFICATIONS', 'android.permission.INTERNET', 'android.permission.ACCESS_NETWORK_STATE'];
+    const perms = ['android.permission.POST_NOTIFICATIONS', 'android.permission.INTERNET', 'android.permission.ACCESS_NETWORK_STATE',
+      // App lock (fingerprint / face) and dues reminders that survive a phone restart.
+      'android.permission.USE_BIOMETRIC', 'android.permission.RECEIVE_BOOT_COMPLETED'];
     for (const p of perms) if (!s.includes(p)) s = s.replace('</manifest>', `    <uses-permission android:name="${p}" />\n</manifest>`);
     const meta = [
       ['com.google.firebase.messaging.default_notification_icon', 'android:resource="@drawable/ic_stat_lvcyw"'],
@@ -118,6 +120,7 @@ if (which === 'ios' || which === 'both') {
     NSCameraUsageDescription: '<string>Take a photo of your ID, passport photo or payment receipt to upload to your LVCYW account.</string>',
     NSPhotoLibraryUsageDescription: '<string>Choose a photo of your ID, passport photo or payment receipt to upload to your LVCYW account.</string>',
     NSPhotoLibraryAddUsageDescription: '<string>Save your LVCYW certificates and receipts to your photos.</string>',
+    NSFaceIDUsageDescription: '<string>Unlock the LVCYW app and your membership card with Face ID.</string>',
     ITSAppUsesNonExemptEncryption: '<false/>',
     UIBackgroundModes: '<array>\n\t\t<string>remote-notification</string>\n\t</array>',
   };

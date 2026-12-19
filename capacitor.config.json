@@ -3,7 +3,7 @@
   "appName": "LVCYW",
   "webDir": "www",
   "backgroundColor": "#123f2c",
-  "appendUserAgent": "LVCYWApp/2.0",
+  "appendUserAgent": "LVCYWApp/2.1.0",
   "server": {
     "url": "https://portal.lvcyw.org/",
     "errorPath": "offline.html",
@@ -46,6 +46,10 @@
       "style": "DARK",
       "backgroundColor": "#123f2c",
       "overlaysWebView": false
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_lvcyw",
+      "iconColor": "#123F2C"
     }
   }
 }

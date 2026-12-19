@@ -18,6 +18,16 @@ p{margin:0;max-width:320px;line-height:1.45;opacity:.88;font-size:15px}
 button{margin-top:4px;border:0;border-radius:99px;padding:12px 26px;font-size:15px;font-weight:700;background:#fff;color:var(--g)}
 button:active{transform:scale(.97)}
 small{margin-top:14px;opacity:.6;font-size:12px;min-height:1em}
+html{background:var(--g)}html,body{height:auto;min-height:100%}
+.has-card .logo{width:84px;height:84px}.has-card h1{margin-top:16px}.has-card .dots{margin:16px 0}
+.card{width:100%;max-width:360px;margin:22px 0 0;padding:16px;border-radius:18px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);text-align:left;-webkit-user-select:text;user-select:text}
+.card[hidden],#showcard[hidden]{display:none}
+.card h2{margin:0;font-size:12px;letter-spacing:.06em;text-transform:uppercase;opacity:.7;font-weight:700}
+.card b{display:block;font-size:19px;margin:2px 0 12px}
+.card dl{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0}.card dt{opacity:.7;font-size:12px}.card dd{margin:0;font-weight:700;font-size:14px}
+.card em{display:inline-block;margin-top:12px;font-style:normal;font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--gold);color:var(--g)}
+.card small{display:block;margin-top:10px}
+#showcard{margin-top:18px;background:transparent;color:#fff;border:1.5px solid rgba(255,255,255,.5)}
 @keyframes dot{0%,80%,100%{transform:scale(.6);opacity:.5}40%{transform:scale(1);opacity:1}}
 @keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
 @media (prefers-reduced-motion:reduce){.logo,.dots i{animation:none}}
@@ -35,6 +45,8 @@ small{margin-top:14px;opacity:.6;font-size:12px;min-height:1em}
   <div class="dots"><i></i><i></i><i></i></div>
   <button id="retry" type="button">Try again now</button>
   <small id="hint"></small>
+  <button id="showcard" type="button" hidden>Show my membership card</button>
+  <section class="card" id="card" hidden aria-label="Your membership card"></section>
 </main>
 <script>
 /* LVCYW app: reconnect screen.
@@ -46,7 +58,7 @@ small{margin-top:14px;opacity:.6;font-size:12px;min-height:1em}
   var KEY = 'lvcyw-reconnect';
   var waits = [2500, 4000, 6000, 9000, 12000];
   var title = document.getElementById('title'), text = document.getElementById('text'), hint = document.getElementById('hint');
-  var n = 0, timer = null;
+  var n = 0, timer = null, cardShown = false, CARD_WAIT = 15000;
   // Count tries only within one outage: a try more than 2 minutes ago starts the count again.
   try {
     var saved = (sessionStorage.getItem(KEY) || '').split(':');
@@ -77,19 +89,55 @@ small{margin-top:14px;opacity:.6;font-size:12px;min-height:1em}
     try { console.log('LVCYW reconnect: opening the portal, try ' + (n + 1)); } catch (e) {}
     location.replace(PORTAL);
   }
-  function schedule(ms) { clearTimeout(timer); timer = setTimeout(go, ms); }
+  // When the network comes back (force), reconnect at once even if the card is showing.
+  function schedule(ms, force) { clearTimeout(timer); timer = setTimeout(go, cardShown && !force ? Math.max(ms, CARD_WAIT) : ms); }
+
+  // Membership card saved on the phone by the portal (App settings), so members can show it without internet.
+  // If the member turned on the app lock, the card is shown only after Face ID / fingerprint / passcode.
+  function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function showCard() {
+    var C = window.Capacitor, Pl = C && C.Plugins;
+    var Pref = Pl && C.isPluginAvailable && C.isPluginAvailable('Preferences') ? Pl.Preferences : null;
+    if (!Pref) return;
+    Promise.all([Pref.get({ key: 'lvcyw.card' }), Pref.get({ key: 'lvcyw.lock' })]).then(function (r) {
+      var c = null;
+      try { c = JSON.parse(r[0] && r[0].value); } catch (e) {}
+      if (!c || !c.name) return;
+      var box = document.getElementById('card'), btn = document.getElementById('showcard');
+      var du = c.dues;
+      box.innerHTML = '<h2>LVCYW member</h2><b>' + esc(c.name) + '</b><dl>' +
+        '<div><dt>Membership no.</dt><dd>' + esc(c.number || 'Not yet issued') + '</dd></div>' +
+        '<div><dt>Status</dt><dd>' + esc(c.status) + '</dd></div>' +
+        '<div><dt>Shares</dt><dd>' + esc(c.shares) + '</dd></div>' +
+        '<div><dt>Value</dt><dd>' + esc(c.value) + '</dd></div>' +
+        (du ? '<div><dt>Contributions</dt><dd>' + esc(du.total) + '</dd></div><div><dt>This year</dt><dd>' + esc(du.paid) + '</dd></div>' : '') +
+        '</dl>' + (du ? '<em>' + esc(du.month + ': ' + du.label) + '</em>' : '') +
+        '<small>Saved ' + esc(c.saved) + '. Reconnect to see the latest.</small>';
+      var reveal = function () { box.hidden = false; btn.hidden = true; document.body.classList.add('has-card'); cardShown = true; schedule(CARD_WAIT); };
+      var bio = C.isPluginAvailable('NativeBiometric') ? Pl.NativeBiometric : null;
+      if (r[1] && r[1].value === '1' && bio) {
+        btn.hidden = false;
+        btn.addEventListener('click', function () {
+          bio.verifyIdentity({ reason: 'Show your LVCYW membership card', title: 'LVCYW', negativeButtonText: 'Cancel', useFallback: true, maxAttempts: 3 }).then(reveal).catch(function () {});
+        });
+      } else {
+        reveal();
+      }
+    }).catch(function () {});
+  }
 
   // Native network events (Capacitor Network plugin) are more reliable than the browser's.
   try {
     var Net = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Network;
-    if (Net) Net.addListener('networkStatusChange', function (st) { if (st && st.connected) schedule(800); });
+    if (Net) Net.addListener('networkStatusChange', function (st) { if (st && st.connected) schedule(800, true); });
   } catch (e) {}
   document.getElementById('retry').addEventListener('click', function () {
     n = 0; remember(0); go();
   });
-  window.addEventListener('online', function () { schedule(800); });
+  window.addEventListener('online', function () { schedule(800, true); });
   window.addEventListener('offline', function () { show(); schedule(3000); });
   show();
+  showCard();
   schedule(waits[Math.min(n, waits.length - 1)]);
 })();
 </script>
